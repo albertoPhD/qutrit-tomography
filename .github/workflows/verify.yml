@@ -1,0 +1,35 @@
+name: Reproducibility
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest -v
+      - run: cp results.csv expected.csv
+      - run: python tomography.py
+      - run: python plot.py
+      - name: Check published metrics and chart
+        run: |
+          python - <<'PY'
+          import csv, math
+          from xml.etree import ElementTree
+          ElementTree.parse('comparison.svg')
+          with open('results.csv') as a, open('expected.csv') as b:
+              for actual, expected in zip(csv.reader(a), csv.reader(b), strict=True):
+                  for x, y in zip(actual, expected, strict=True):
+                      if x != y and not math.isclose(float(x), float(y), rel_tol=1e-7, abs_tol=1e-9):
+                          raise ValueError((x, y))
+          PY
